@@ -1,4 +1,4 @@
-import { show } from "./geom";
+import { Group, Rect, show } from "./geom";
 import { align, stack } from "./geomOp";
 import { rect, map, zip, reduce, bundle } from "./grammar";
 
@@ -13,7 +13,7 @@ const r3 = bundle(r2)
     return () => g(w);
   })
 const container = document.getElementById("container")!;
-show(container, r3());
+// show(container, r3());
 
 
 // grouped bar chart
@@ -25,8 +25,73 @@ const data : [number, [string, number][]][] = [
   [100, [["red", 60], ["green", 150], ["blue", 125], ["purple", 145]]],
 ]
 
+
+// let Selector = (attr: string) => {
+//   return (d: any) => d[attr];
+// }
+
+// d ={x: 10, y: 20, width: 30, height: 40, color: 'red'}
+// l = {x: [10, 20, 30, 40, 50, 60], y: [40, 50, 60, 40, 50, 60], height: 30, color: ['red', 'blue', 'green']}
+// r = {x: [20, [10, 20, 30, 40, 50, 60]], y: [20, [40, 50, 60, 40, 50, 60]], color: [undefined, ['red', 'blue', 'green']]}
+
+// .get_data_schema()
+// .get_data_schema().optimize(strategy="crossproduct" | "split")
+
+// class Parametric {
+//   private object: any;
+//   private mapping: { [attr: string]: any };
+//   private attributes = ['x', 'y', 'width', 'height', 'color'];
+
+//   constructor(object: any, mapping: { [attr: string]: any }) {
+//     this.object = object;
+//     this.mapping = mapping;
+//   }
+
+//   call(d: any) {
+//     let binding: { [attr: string]: any } = {};
+//     for (let attr of this.attributes) {
+//       if (this.mapping[attr]) {
+//         binding[attr] = typeof this.mapping[attr] === 'function' ? this.mapping[attr](d) : this.mapping[attr];
+//       } else {
+//         binding[attr] = this.mapping[attr];
+//       }
+//     }
+//     console.log(binding);
+//     return new this.object(...Object.values(binding));
+//   }
+// }
+
+// class ParametricGroup {
+//   private object: Symbolic;
+//   private router: { [attr: string]: any };
+
+//   constructor(object: Symbolic, router: { [attr: string]: any }) {
+//     this.object = object;
+//     this.router = router;
+//   }
+
+//   call(d_list: any[]) {
+//     let instances: any[] = [];
+//     for (let i = 0; i < d_list.length; i++) {
+      
+//       instances.push(this.object.call(
+//         d_list[i][this.router[attr]]
+//       ));
+//     }
+//     return new Group(instances);
+//   }
+// }
+
+// let r = new Symbolic(Rect, {width: 10, x: Selector('x'), y: Selector('y'), height: Selector('h'), color: Selector('c')})
+// let rg = new SymbolicGroup(r, {c: Selector('country'), y: Selector('value')});
+// console.log(rg)
+// show(container, rg.call([{x: 0, y: 0, h: 20, c: 'red'}, {x: 10, y: 10, h: 20, c: 'blue'}]));
+
+
 const r4 = (position: number, height: number, color: string) => rect(position, height, color)
 
+// r4 = Construct(rect)
+// r5 = replicate(r4, d_list, mapping={"c": "color", "y": "height"})
 
 const r5 = (a: number) => (color_y_map: [string, number][]) => {
   let bars = map(color_y_map, ([c, y]) => () => r4(a, y, c))
@@ -59,5 +124,3 @@ const r6 = (data: [number, [string, number][]][]) => () => {
 }
 
 show(container, r6(data)()());
-
-// Rect("@x", 100, 200)
