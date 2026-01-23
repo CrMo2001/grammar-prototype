@@ -9,6 +9,7 @@ export abstract class Geometry {
   abstract translate(dx: number, dy: number): void;
 }
 
+
 export class Rect extends Geometry {
   x: number;
   y: number;
