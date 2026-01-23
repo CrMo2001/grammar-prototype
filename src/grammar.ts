@@ -1,7 +1,193 @@
 import { Group, Rect, Geometry } from "./geom";
 
-export function rect(width: number, height: number, color: string): Geometry {
-  return new Rect(0, 0, width, height, color);
+// export function rect(width: number, height: number, color: string): Geometry {
+//   return new Rect(0, 0, width, height, color);
+// }
+
+// type Selector<T> = (d: any) => T;
+interface IGetter {
+  (d: any): any;
+  shape(): any;
+}
+
+// type Shape = string;
+
+export function select(attr: string, defaultVal: any = null): IGetter {
+  const getter = (d: any) => {
+    if (d && d[attr] !== undefined) {
+      return d[attr];
+    }
+    return defaultVal;
+  };
+  getter.shape = () => attr;
+  return getter;
+}
+
+function pass(): IGetter {
+  const getter = (d: any) => d;
+  getter.shape = () => null;
+  return getter;
+}
+
+function instantiateAttr(d: any, attr: any) {
+  return typeof attr === "function" ? attr(d) : attr;
+}
+
+interface IParametricGeometry {
+  (d?: any): Geometry;
+  shape(): any;
+}
+
+type ParametricRectParams = {
+  x: number | IGetter;
+  y: number | IGetter;
+  width: number | IGetter;
+  height: number | IGetter;
+  color: string | IGetter;
+};
+
+class ParametricRect implements ParametricRectParams {
+  x: number | IGetter;
+  y: number | IGetter;
+  width: number | IGetter;
+  height: number | IGetter;
+  color: string | IGetter;
+
+  constructor(x: number | IGetter, y: number | IGetter, width: number | IGetter, height: number | IGetter, color: string | IGetter) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+    this.color = color;
+  }
+
+  call(d: any): Rect {
+    return new Rect(
+      instantiateAttr(d, this.x),
+      instantiateAttr(d, this.y),
+      instantiateAttr(d, this.width),
+      instantiateAttr(d, this.height),
+      instantiateAttr(d, this.color)
+    );
+  }
+
+  shape() {
+    const requiredAttrs: string[] = [];
+    for (const attr of ['x', 'y', 'width', 'height', 'color']) {
+      const value = (this as any)[attr];
+      if (typeof value === 'function' && value.shape) {
+        requiredAttrs.push(value.shape());
+      }
+    }
+    return requiredAttrs;
+  }
+}
+
+export function parametricRect({
+  x = select("x", 0),
+  y = select("y", 0),
+  width = select("width", 100),
+  height = select("height", 100),
+  color = select("color", "black"),
+}: Partial<ParametricRectParams> = {}) {
+  const pr = new ParametricRect(x, y, width, height, color);
+  const result = function (d: any = null) {
+    return pr.call(d);
+  };
+  result.shape = () => pr.shape();
+  return result;
+}
+
+class ParametricGroup {
+  geometries: IParametricGeometry[];
+  postProcesses: Function[] = [];
+
+  constructor(geometries: IParametricGeometry[] = []) {
+    this.geometries = geometries;
+  }
+
+  call(d: any): Group {
+    const children: Geometry[] = this.geometries.map(g => g(d));
+    for (const pp of this.postProcesses) {
+      pp(children);
+    }
+    return new Group(children);
+  }
+
+  shape() {
+    const requiredAttrs: string[] = [];
+    for (const geom of this.geometries) {
+      const geomAttrs = geom.shape();
+      for (const attr of geomAttrs) {
+        if (!requiredAttrs.includes(attr)) {
+          requiredAttrs.push(attr);
+        }
+      }
+    }
+    return requiredAttrs;
+  }
+
+  postProcess(processer: Function): ParametricGroup {
+    this.postProcesses.push(processer);
+    return this;
+  }
+}
+
+export function combine(geometries: IParametricGeometry[]) {
+  const pg = new ParametricGroup(geometries);
+  const result = function (d: any = null) {
+    return pg.call(d);
+  };
+  result.shape = () => pg.shape();
+  result.postProcess = (processer: Function) => {
+    pg.postProcess(processer);
+    return result;
+  };
+  return result;
+}
+
+class ParametricCollection {
+  geometryTemplate: IParametricGeometry;
+  list: IGetter;
+  postProcesses: Function[] = []; 
+
+  constructor(geometryTemplate: IParametricGeometry, list: IGetter) {
+    this.geometryTemplate = geometryTemplate;
+    this.list = list;
+  }
+
+  call(d: any): Group {
+    const dataList = this.list(d);
+    const children: Geometry[] = dataList.map((item: any) => this.geometryTemplate(item));
+    for (const pp of this.postProcesses) {
+      pp(children);
+    }
+    return new Group(children);
+  }
+
+  shape() {
+    return null;
+    // to implement
+  }
+
+  postProcess(processer: Function): ParametricCollection {
+    this.postProcesses.push(processer);
+    return this;
+  }
+}
+
+// to implement: mapper
+export function replicate(geometryTemplate: IParametricGeometry, list: IGetter = pass()) {
+  const pc = new ParametricCollection(geometryTemplate, list);
+  const result = function (d: any = null) {
+    return pc.call(d);
+  };
+  result.shape = () => pc.shape();
+  result.postProcess = (processer: Function) => {
+    pc.postProcess(processer);
+    return result;
+  };
+  return result;
 }
 
 // function map(elements: any[], func: (d: any) => Function): Function[];
@@ -40,63 +226,63 @@ export function reduce<T, R>(array: T[], func: (acc: R, curr: T) => R, initialVa
   return accumulator;
 }
 
-export class ParametricGroup {
-  geometries: Function[];
-  postProcesses: Function[];
+// export class ParametricGroup {
+//   geometries: Function[];
+//   postProcesses: Function[];
 
-  constructor(geometries: Function[] = [], postProcesses: Function[] = []) {
-    this.geometries = geometries;
-    this.postProcesses = postProcesses;
-  }
+//   constructor(geometries: Function[] = [], postProcesses: Function[] = []) {
+//     this.geometries = geometries;
+//     this.postProcesses = postProcesses;
+//   }
 
-  call(): Geometry {
-    const children: Geometry[] = this.geometries.map(g => g());
-    for (const pp of this.postProcesses) {
-      pp(children);
-    }
-    return new Group(children);
-  }
+//   call(): Geometry {
+//     const children: Geometry[] = this.geometries.map(g => g());
+//     for (const pp of this.postProcesses) {
+//       pp(children);
+//     }
+//     return new Group(children);
+//   }
 
-  map(func: (d: Function) => Function): ParametricGroup {
-    const newGeometries = this.geometries.map(d => func(d));
-    this.geometries = newGeometries;
-    return this;
-  }
+//   map(func: (d: Function) => Function): ParametricGroup {
+//     const newGeometries = this.geometries.map(d => func(d));
+//     this.geometries = newGeometries;
+//     return this;
+//   }
 
-  zip(other: any[], func: (a: Function, b: any) => Function): ParametricGroup {
-    const length = Math.min(this.geometries.length, other.length);
-    const newGeometries: Function[] = [];
-    for (let i = 0; i < length; i++) {
-      newGeometries.push(func(this.geometries[i], other[i]));
-    }
-    this.geometries = newGeometries;
-    return this;
-  }
-}
+//   zip(other: any[], func: (a: Function, b: any) => Function): ParametricGroup {
+//     const length = Math.min(this.geometries.length, other.length);
+//     const newGeometries: Function[] = [];
+//     for (let i = 0; i < length; i++) {
+//       newGeometries.push(func(this.geometries[i], other[i]));
+//     }
+//     this.geometries = newGeometries;
+//     return this;
+//   }
+// }
 
-export interface BundleResult {
-  (): Geometry;
-  postProcess(processer: Function): BundleResult;
-  map(func: (d: Function) => Function): BundleResult;
-  zip(other: any[], func: (a: Function, b: any) => Function): BundleResult;
-}
+// export interface BundleResult {
+//   (): Geometry;
+//   postProcess(processer: Function): BundleResult;
+//   map(func: (d: Function) => Function): BundleResult;
+//   zip(other: any[], func: (a: Function, b: any) => Function): BundleResult;
+// }
 
-export function bundle(objs: Function[]) {
-  const group = new ParametricGroup(objs);
-  const result: BundleResult = function () {
-    return group.call();
-  };
-  result.postProcess = function (processer: Function): BundleResult {
-    group.postProcesses.push(processer);
-    return result;
-  };
-  result.map = function (func: (d: Function) => Function): BundleResult {
-    group.map(func);
-    return result;
-  };
-  result.zip = function (other: any[], func: (a: Function, b: any) => Function): BundleResult {
-    group.zip(other, func);
-    return result;
-  };
-  return result;
-}
+// export function bundle(objs: Function[]) {
+//   const group = new ParametricGroup(objs);
+//   const result: BundleResult = function () {
+//     return group.call();
+//   };
+//   result.postProcess = function (processer: Function): BundleResult {
+//     group.postProcesses.push(processer);
+//     return result;
+//   };
+//   result.map = function (func: (d: Function) => Function): BundleResult {
+//     group.map(func);
+//     return result;
+//   };
+//   result.zip = function (other: any[], func: (a: Function, b: any) => Function): BundleResult {
+//     group.zip(other, func);
+//     return result;
+//   };
+//   return result;
+// }
