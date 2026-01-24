@@ -98,16 +98,30 @@ export function parametricRect({
   return result;
 }
 
+function mapValue(d: any, mapper: Record<string, IGetter>) {
+  if (Object.keys(mapper).length === 0) {
+    return d;
+  }
+  const mapped: Record<string, any> = {};
+  for (const key in mapper) {
+    mapped[key] = mapper[key](d);
+  }
+  return { ...d, ...mapped };
+}
+
 class ParametricGroup {
   geometries: IParametricGeometry[];
+  mapper: Record<string, IGetter> = {};
   postProcesses: Function[] = [];
 
-  constructor(geometries: IParametricGeometry[] = []) {
+  constructor(geometries: IParametricGeometry[] = [], mapper: Record<string, IGetter> = {}) {
     this.geometries = geometries;
+    this.mapper = mapper;
   }
 
   call(d: any): Group {
-    const children: Geometry[] = this.geometries.map(g => g(d));
+    const mappedD = mapValue(d, this.mapper);
+    const children: Geometry[] = this.geometries.map(g => g(mappedD));
     for (const pp of this.postProcesses) {
       pp(children);
     }
@@ -133,8 +147,8 @@ class ParametricGroup {
   }
 }
 
-export function combine(geometries: IParametricGeometry[]) {
-  const pg = new ParametricGroup(geometries);
+export function combine(geometries: IParametricGeometry[], mapper: Record<string, IGetter> = {}) {
+  const pg = new ParametricGroup(geometries, mapper);
   const result = function (d: any = null) {
     return pg.call(d);
   };
@@ -149,16 +163,18 @@ export function combine(geometries: IParametricGeometry[]) {
 class ParametricCollection {
   geometryTemplate: IParametricGeometry;
   list: IGetter;
-  postProcesses: Function[] = []; 
+  mapper: Record<string, IGetter>;
+  postProcesses: Function[] = [];
 
-  constructor(geometryTemplate: IParametricGeometry, list: IGetter) {
+  constructor(geometryTemplate: IParametricGeometry, mapper: Record<string, IGetter> = {}, list: IGetter) {
     this.geometryTemplate = geometryTemplate;
+    this.mapper = mapper;
     this.list = list;
   }
 
   call(d: any): Group {
     const dataList = this.list(d);
-    const children: Geometry[] = dataList.map((item: any) => this.geometryTemplate(item));
+    const children: Geometry[] = dataList.map((item: any) => this.geometryTemplate(mapValue(item, this.mapper)));
     for (const pp of this.postProcesses) {
       pp(children);
     }
@@ -176,9 +192,8 @@ class ParametricCollection {
   }
 }
 
-// to implement: mapper
-export function replicate(geometryTemplate: IParametricGeometry, list: IGetter = pass()) {
-  const pc = new ParametricCollection(geometryTemplate, list);
+export function replicate(geometryTemplate: IParametricGeometry, mapper: Record<string, IGetter> = {}, list: IGetter = pass()) {
+  const pc = new ParametricCollection(geometryTemplate, mapper, list);
   const result = function (d: any = null) {
     return pc.call(d);
   };
