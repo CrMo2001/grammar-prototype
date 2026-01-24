@@ -5,12 +5,12 @@ import { Group, Rect, Geometry } from "./geom";
 // }
 
 // type Selector<T> = (d: any) => T;
+type Shape = Record<string, any>;
+
 interface IGetter {
   (d: any): any;
-  shape(): any;
+  shape(): Shape;
 }
-
-// type Shape = string;
 
 export function select(attr: string, defaultVal: any = null): IGetter {
   const getter = (d: any) => {
@@ -19,13 +19,19 @@ export function select(attr: string, defaultVal: any = null): IGetter {
     }
     return defaultVal;
   };
-  getter.shape = () => attr;
+  getter.shape = () => ({ [attr]: null });
+  return getter;
+}
+
+export function constant(value: any): IGetter {
+  const getter = (_: any) => value;
+  getter.shape = () => ({});
   return getter;
 }
 
 function pass(): IGetter {
   const getter = (d: any) => d;
-  getter.shape = () => null;
+  getter.shape = () => ({ "": null });
   return getter;
 }
 
@@ -35,7 +41,7 @@ function instantiateAttr(d: any, attr: any) {
 
 interface IParametricGeometry {
   (d?: any): Geometry;
-  shape(): any;
+  shape(): Shape;
 }
 
 type ParametricRectParams = {
@@ -45,6 +51,15 @@ type ParametricRectParams = {
   height: number | IGetter;
   color: string | IGetter;
 };
+
+function updateShape(shape: Shape, attr: any) {
+  if (typeof attr === "function" && attr.shape) {
+    const attrShape = attr.shape();
+    for (const key in attrShape) {
+      shape[key] = attrShape[key];
+    }
+  }
+}
 
 class ParametricRect implements ParametricRectParams {
   x: number | IGetter;
@@ -72,14 +87,13 @@ class ParametricRect implements ParametricRectParams {
   }
 
   shape() {
-    const requiredAttrs: string[] = [];
-    for (const attr of ['x', 'y', 'width', 'height', 'color']) {
-      const value = (this as any)[attr];
-      if (typeof value === 'function' && value.shape) {
-        requiredAttrs.push(value.shape());
-      }
-    }
-    return requiredAttrs;
+    const shape = {};
+    updateShape(shape, this.x);
+    updateShape(shape, this.y);
+    updateShape(shape, this.width);
+    updateShape(shape, this.height);
+    updateShape(shape, this.color);
+    return shape;
   }
 }
 
@@ -129,16 +143,24 @@ class ParametricGroup {
   }
 
   shape() {
-    const requiredAttrs: string[] = [];
-    for (const geom of this.geometries) {
-      const geomAttrs = geom.shape();
-      for (const attr of geomAttrs) {
-        if (!requiredAttrs.includes(attr)) {
-          requiredAttrs.push(attr);
-        }
+    const shape: Shape = {};
+    for (const g of this.geometries) {
+      const gShape = g.shape();
+      for (const key in gShape) {
+        shape[key] = gShape[key];
       }
     }
-    return requiredAttrs;
+    for (const key in this.mapper) {
+      if (key in shape) {
+        delete shape[key];
+      }
+      const mapperGetter = this.mapper[key];
+      const mapperShape = mapperGetter.shape();
+      for (const attr in mapperShape) {
+        shape[attr] = mapperShape[attr];
+      }
+    }
+    return shape;
   }
 
   postProcess(processer: Function): ParametricGroup {
@@ -182,8 +204,27 @@ class ParametricCollection {
   }
 
   shape() {
-    return null;
-    // to implement
+    const templateShape = this.geometryTemplate.shape();
+    const shape: Shape = {};
+    for (const key in this.mapper) {
+      if (key in templateShape) {
+        delete templateShape[key];
+      }
+      const mapperGetter = this.mapper[key];
+      const mapperShape = mapperGetter.shape();
+      for (const attr in mapperShape) {
+        shape[attr] = mapperShape[attr];
+      }
+    }
+    const listShape = this.list.shape();
+    for (const attr in listShape) {
+      if (!attr) {
+        shape["[]"] = templateShape;
+      } else {
+        shape[attr + "[]"] = templateShape;
+      }
+    }
+    return shape;
   }
 
   postProcess(processer: Function): ParametricCollection {

@@ -114,7 +114,7 @@ const data: [number, [string, number][]][] = [
 
 
 const pr = parametricRect({ width: 200, color: select("c"), height: select("h") });
-const ps = replicate(pr, {c: select("category"), h: select("amount")})
+const ps = replicate(pr, { c: select("category"), h: select("amount") })
   .postProcess(align("x", 0))
   .postProcess(stack("y", 5));
 const chart = replicate(ps)
@@ -127,5 +127,7 @@ const d = [
   [{ category: "red", amount: 20 }, { category: "green", amount: 150 }, { category: "blue", amount: 125 }, { category: "purple", amount: 145 }],
   [{ category: "red", amount: 60 }, { category: "green", amount: 150 }, { category: "blue", amount: 125 }, { category: "purple", amount: 145 }],
 ]
-
+console.log("shape pr", pr.shape());
+console.log("shape ps", ps.shape());
+console.log("shape chart", chart.shape());
 show(container, chart(d))
