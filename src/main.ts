@@ -1,6 +1,6 @@
 import { Group, Rect, show } from "./geom";
 import { align, stack } from "./geomOp";
-import { parametricRect, combine, replicate, select } from "./grammar";
+import { parametricRect, combine, replicate, select, constant } from "./grammar";
 const container = document.getElementById("container")!;
 
 // grouped bar chart
@@ -113,8 +113,8 @@ const data: [number, [string, number][]][] = [
 // show(container, r6(data)()());
 
 
-const pr = parametricRect({ width: 200, color: select("c"), height: select("h") });
-const ps = replicate(pr, { c: select("category"), h: select("amount") })
+const pr = parametricRect({ color: select("category"), height: select("amount") });
+const ps = replicate(pr, { width: constant(200) })
   .postProcess(align("x", 0))
   .postProcess(stack("y", 5));
 const chart = replicate(ps)

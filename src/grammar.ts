@@ -116,11 +116,12 @@ function mapValue(d: any, mapper: Record<string, IGetter>) {
   if (Object.keys(mapper).length === 0) {
     return d;
   }
-  const mapped: Record<string, any> = {};
+  const result = Array.isArray(d) ? [...d] : { ...d };
+  // warning! messing up the array structure
   for (const key in mapper) {
-    mapped[key] = mapper[key](d);
+    result[key] = mapper[key](d);
   }
-  return { ...d, ...mapped };
+  return result;
 }
 
 class ParametricGroup {
@@ -196,7 +197,15 @@ class ParametricCollection {
 
   call(d: any): Group {
     const dataList = this.list(d);
-    const children: Geometry[] = dataList.map((item: any) => this.geometryTemplate(mapValue(item, this.mapper)));
+    const mappedItem = { ...d, ...mapValue(d, this.mapper) };
+    const children: Geometry[] = dataList.map((item: any) => {
+      const newData = Array.isArray(item) ? [...item] : { ...item }
+      for (const key in mappedItem) {
+        if (key in newData) continue;
+        newData[key] = mappedItem[key];
+      }
+      return this.geometryTemplate(newData);
+    });
     for (const pp of this.postProcesses) {
       pp(children);
     }
